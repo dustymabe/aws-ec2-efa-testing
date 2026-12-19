@@ -22,11 +22,8 @@ variable "instance_type" {
 }
 check "health_check_inputs" {
   assert {
-    condition = alltrue([
-                    var.ami != "",
-                    var.sshkey != ""
-                    ])
-    error_message = "Must set TF_VAR_ami and TF_VAR_sshkey in environment"
+    condition = alltrue([var.sshkey != ""])
+    error_message = "Must set TF_VAR_sshkey in environment"
   }
 }
 
@@ -36,10 +33,32 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.75.0"
     }
+    http = {
+      source  = "hashicorp/http"
+      version = "~> 3.6.3"
+    }
   }
 }
 
 provider "aws" {}
+provider "http" {}
+
+data "aws_region" "aws_region" {}
+
+# Gather information about the latest Fedora CoreOS stable release
+# since we'll use the CoreOS AMI if no AMI was provided by the user.
+data "http" "stream_metadata" {
+  url = "https://builds.coreos.fedoraproject.org/streams/stable.json"
+  request_headers = {
+    Accept = "application/json"
+  }
+}
+
+# In no TF_VAR_ami set let's lookup a default Fedora CoreOS AMI for
+# the ARM architecture in the current AWS region
+locals {
+  ami = length(var.ami) > 0 ? var.ami : lookup(jsondecode(data.http.stream_metadata.response_body).architectures.aarch64.images.aws.regions, data.aws_region.aws_region.region).image
+}
 
 # Find an availability zone where the requested instance type
 # is supported.
@@ -155,7 +174,7 @@ resource "aws_network_interface" "efa_eni" {
 # Launch 2 EFA-Enabled EC2 Instances simultaneously
 resource "aws_instance" "efa_test_node" {
   count         = 2
-  ami           = var.ami
+  ami           = local.ami
   key_name      = aws_key_pair.efa_keypair.key_name
   instance_type = var.instance_type
   tags = { Name = "${local.project}-node-${count.index}" }
