@@ -42,9 +42,7 @@ To provision the infrastructure (VPS, Subnets, Security Groups, etc)
 and instances, run `tofu`:
 
 ```
-# To begin using it, run 'init' within this directory.
 tofu init
-# If you don't intend to make any changes to the code, simply run it:
 tofu apply
 ```
 
